@@ -1,0 +1,41 @@
+config:
+  validation: true
+  warningsAsErrors: true
+
+comments:
+  AbsentOrWrongFileLicense:
+    active: false
+  UndocumentedPublicClass:
+    active: false
+  UndocumentedPublicFunction:
+    active: false
+  UndocumentedPublicProperty:
+    active: false
+
+style:
+  ForbiddenComment:
+    active: true
+    comments:
+      - reason: "Fix the issue or encode a test/lint instead of leaving TODO/FIXME/HACK comments."
+        value: "TODO:"
+      - reason: "Fix the issue or encode a test/lint instead of leaving TODO/FIXME/HACK comments."
+        value: "FIXME:"
+      - reason: "Fix the issue or encode a test/lint instead of leaving TODO/FIXME/HACK comments."
+        value: "HACK:"
+      - reason: "Fix the issue or encode a test/lint instead of leaving TODO/FIXME/HACK comments."
+        value: "STOPSHIP:"
+  MaxLineLength:
+    active: true
+    maxLineLength: 120
+
+complexity:
+  CyclomaticComplexMethod:
+    active: true
+    threshold: 12
+  LongMethod:
+    active: true
+    threshold: 60
+
+potential-bugs:
+  UnsafeCallOnNullableType:
+    active: true
