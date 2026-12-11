@@ -39,3 +39,9 @@ complexity:
 potential-bugs:
   UnsafeCallOnNullableType:
     active: true
+
+naming:
+  FunctionNaming:
+    active: true
+    ignoreAnnotated:
+      - 'Composable'

@@ -29,6 +29,13 @@ subprojects {
             allWarningsAsErrors.set(true)
         }
     }
+
+    plugins.withId("org.jetbrains.kotlin.jvm") {
+        extensions.configure<JavaPluginExtension> {
+            sourceCompatibility = JavaVersion.VERSION_17
+            targetCompatibility = JavaVersion.VERSION_17
+        }
+    }
 }
 
 tasks.register("verifyArchitecture") {

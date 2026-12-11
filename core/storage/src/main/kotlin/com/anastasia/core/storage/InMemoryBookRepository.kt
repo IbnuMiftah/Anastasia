@@ -12,8 +12,7 @@ class InMemoryBookRepository : BookRepository {
 
     override fun observeLibrary(): Flow<List<Book>> = books
 
-    override suspend fun getBook(bookId: BookId): Book? =
-        books.value.firstOrNull { it.id == bookId }
+    override suspend fun getBook(bookId: BookId): Book? = books.value.firstOrNull { it.id == bookId }
 
     override suspend fun saveBook(book: Book) {
         val withoutExisting = books.value.filterNot { it.id == book.id }
