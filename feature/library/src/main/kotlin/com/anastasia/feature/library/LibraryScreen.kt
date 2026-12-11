@@ -16,32 +16,27 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import com.anastasia.core.model.Book
 import com.anastasia.core.model.BookId
 import com.anastasia.core.model.CatalogBook
-
-private object LibrarySpacing {
-    val Screen = 16.dp
-    val Card = 12.dp
-    val Small = 8.dp
-}
+import com.anastasia.core.ui.AnastasiaBackdrop
+import com.anastasia.core.ui.AnastasiaGhostButton
+import com.anastasia.core.ui.AnastasiaGlassBar
+import com.anastasia.core.ui.AnastasiaGlassCard
+import com.anastasia.core.ui.AnastasiaPrimaryButton
+import com.anastasia.core.ui.AnastasiaSpacing
+import com.anastasia.core.ui.AnastasiaTextField
+import com.anastasia.core.ui.AnastasiaTheme
+import com.anastasia.core.ui.ThemeToggleButton
 
 private data class LibraryActions(
     val onImportClick: () -> Unit,
@@ -51,12 +46,12 @@ private data class LibraryActions(
     val onDownload: (CatalogBook) -> Unit,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
     viewModel: LibraryViewModel,
     onOpenBook: (BookId) -> Unit,
     onOpenHistory: () -> Unit,
+    onToggleTheme: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
@@ -80,21 +75,37 @@ fun LibraryScreen(
             onDownload = viewModel::downloadBook,
         )
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Anastasia") },
-                actions = {
-                    OutlinedButton(onClick = onOpenHistory) { Text("Saved Lookups") }
-                },
+    AnastasiaBackdrop {
+        Column(modifier = Modifier.fillMaxSize().padding(AnastasiaSpacing.Screen)) {
+            LibraryTopBar(onOpenHistory = onOpenHistory, onToggleTheme = onToggleTheme)
+            Spacer(modifier = Modifier.height(AnastasiaSpacing.Medium))
+            LibraryContent(
+                state = state,
+                actions = actions,
+                modifier = Modifier.weight(1f),
             )
-        },
-    ) { padding ->
-        LibraryContent(
-            state = state,
-            actions = actions,
-            modifier = Modifier.fillMaxSize().padding(padding).padding(LibrarySpacing.Screen),
-        )
+        }
+    }
+}
+
+@Composable
+private fun LibraryTopBar(
+    onOpenHistory: () -> Unit,
+    onToggleTheme: () -> Unit,
+) {
+    val colors = AnastasiaTheme.colors
+    AnastasiaGlassBar(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = "Anastasia", style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary)
+            Row(horizontalArrangement = Arrangement.spacedBy(AnastasiaSpacing.Small)) {
+                AnastasiaGhostButton(text = "Lookups", onClick = onOpenHistory)
+                ThemeToggleButton(isDark = colors.isDark, onToggle = onToggleTheme)
+            }
+        }
     }
 }
 
@@ -104,17 +115,24 @@ private fun LibraryContent(
     actions: LibraryActions,
     modifier: Modifier,
 ) {
-    LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Card)) {
-        item {
-            OfflineHeader(onImportClick = actions.onImportClick)
-        }
+    val colors = AnastasiaTheme.colors
+    LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(AnastasiaSpacing.Medium)) {
+        item { OfflineHeader(onImportClick = actions.onImportClick) }
 
         if (state.errorMessage != null) {
-            item { Text(state.errorMessage, color = MaterialTheme.colorScheme.error) }
+            item { Text(text = state.errorMessage, color = colors.destructive) }
         }
 
         if (state.offlineBooks.isEmpty()) {
-            item { Text("No offline books yet. Download a classic below or import your own file.") }
+            item {
+                AnastasiaGlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "No offline books yet. Download a classic below or import an EPUB/TXT file.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textMuted,
+                    )
+                }
+            }
         } else {
             items(state.offlineBooks, key = { it.id.value }) { book ->
                 OfflineBookCard(book = book, onClick = { actions.onOpenBook(book.id) })
@@ -130,10 +148,17 @@ private fun LibraryContent(
         }
 
         when (val catalog = state.catalogState) {
-            CatalogLoadState.Idle -> item { Text("Search Project Gutenberg public-domain classics.") }
+            CatalogLoadState.Idle ->
+                item {
+                    Text(
+                        text = "Search Project Gutenberg public-domain classics.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textMuted,
+                    )
+                }
             CatalogLoadState.Loading -> item { CircularProgressIndicator() }
             is CatalogLoadState.OfflineError ->
-                item { Text(catalog.message, color = MaterialTheme.colorScheme.error) }
+                item { Text(text = catalog.message, color = colors.destructive) }
             is CatalogLoadState.Loaded ->
                 items(catalog.books, key = { it.remoteId }) { item ->
                     CatalogBookCard(
@@ -153,8 +178,12 @@ private fun OfflineHeader(onImportClick: () -> Unit) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("My Offline Books", style = MaterialTheme.typography.titleMedium)
-        Button(onClick = onImportClick) { Text("Import EPUB / TXT") }
+        Text(
+            text = "My Offline Books",
+            style = MaterialTheme.typography.titleMedium,
+            color = AnastasiaTheme.colors.textPrimary,
+        )
+        AnastasiaPrimaryButton(text = "Import EPUB / TXT", onClick = onImportClick)
     }
 }
 
@@ -164,21 +193,24 @@ private fun CatalogSearchHeader(
     onQueryChange: (String) -> Unit,
     onSearch: () -> Unit,
 ) {
-    Spacer(modifier = Modifier.height(LibrarySpacing.Small))
-    Text("Public Domain Classics", style = MaterialTheme.typography.titleMedium)
+    Spacer(modifier = Modifier.height(AnastasiaSpacing.Small))
+    Text(
+        text = "Public Domain Classics",
+        style = MaterialTheme.typography.titleMedium,
+        color = AnastasiaTheme.colors.textPrimary,
+    )
     Row(
-        modifier = Modifier.fillMaxWidth().padding(top = LibrarySpacing.Small),
-        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Small),
+        modifier = Modifier.fillMaxWidth().padding(top = AnastasiaSpacing.Small),
+        horizontalArrangement = Arrangement.spacedBy(AnastasiaSpacing.Small),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        OutlinedTextField(
+        AnastasiaTextField(
             value = query,
             onValueChange = onQueryChange,
-            placeholder = { Text("Search e.g. White Nights") },
-            singleLine = true,
+            placeholder = "Search e.g. White Nights",
             modifier = Modifier.weight(1f),
         )
-        Button(onClick = onSearch) { Text("Search") }
+        AnastasiaPrimaryButton(text = "Search", onClick = onSearch)
     }
 }
 
@@ -187,11 +219,10 @@ private fun OfflineBookCard(
     book: Book,
     onClick: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Column(modifier = Modifier.padding(LibrarySpacing.Card)) {
-            Text(book.title, style = MaterialTheme.typography.titleSmall)
-            Text(book.author, style = MaterialTheme.typography.bodySmall)
-        }
+    val colors = AnastasiaTheme.colors
+    AnastasiaGlassCard(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Text(text = book.title, style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+        Text(text = book.author, style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
     }
 }
 
@@ -201,19 +232,22 @@ private fun CatalogBookCard(
     isDownloading: Boolean,
     onDownload: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    val colors = AnastasiaTheme.colors
+    AnastasiaGlassCard(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(LibrarySpacing.Card),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(book.title, style = MaterialTheme.typography.titleSmall)
-                Text(book.author, style = MaterialTheme.typography.bodySmall)
+            Column(modifier = Modifier.weight(1f).padding(end = AnastasiaSpacing.Small)) {
+                Text(text = book.title, style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+                Text(text = book.author, style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
             }
-            Button(onClick = onDownload, enabled = !isDownloading) {
-                Text(if (isDownloading) "Saving..." else "Download")
-            }
+            AnastasiaPrimaryButton(
+                text = if (isDownloading) "Saving..." else "Download",
+                onClick = onDownload,
+                enabled = !isDownloading,
+            )
         }
     }
 }

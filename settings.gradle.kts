@@ -26,6 +26,7 @@ val hasAndroidSdk = System.getenv("ANDROID_HOME") != null ||
 
 if (hasAndroidSdk) {
     include(":core:storage")
+    include(":core:ui")
     include(":feature:library")
     include(":feature:reader")
     include(":feature:lookup-history")
