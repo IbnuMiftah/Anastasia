@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -43,7 +44,7 @@ fun AnastasiaBackdrop(
             colors = listOf(colors.backdropGlowTop, colors.canvas, colors.backdropGlowBottom),
         )
     Box(
-        modifier = modifier.fillMaxSize().background(brush = gradient),
+        modifier = modifier.fillMaxSize().background(brush = gradient).safeDrawingPadding(),
         content = content,
     )
 }
