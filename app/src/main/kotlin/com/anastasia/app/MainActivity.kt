@@ -14,6 +14,7 @@ import com.anastasia.core.ui.ThemeMode
 import com.anastasia.feature.library.LibraryScreen
 import com.anastasia.feature.library.LibraryViewModel
 import com.anastasia.feature.lookuphistory.LookupHistoryScreen
+import com.anastasia.feature.lookuphistory.LookupHistoryViewModel
 import com.anastasia.feature.reader.ReaderScreen
 import com.anastasia.feature.reader.ReaderViewModel
 
@@ -37,6 +38,12 @@ class MainActivity : ComponentActivity() {
         val readerViewModel =
             ReaderViewModel(
                 bookRepository = container.bookRepository,
+                lookupOrchestrator = container.lookupOrchestrator,
+            )
+        val lookupHistoryViewModel =
+            LookupHistoryViewModel(
+                bookRepository = container.bookRepository,
+                lookupRepository = container.lookupRepository,
                 lookupOrchestrator = container.lookupOrchestrator,
             )
 
@@ -70,7 +77,13 @@ class MainActivity : ComponentActivity() {
                             onBack = { destination = AppDestination.Library },
                             onToggleTheme = toggleTheme,
                         )
-                    AppDestination.LookupHistory -> LookupHistoryScreen()
+                    AppDestination.LookupHistory ->
+                        LookupHistoryScreen(
+                            viewModel = lookupHistoryViewModel,
+                            onBack = { destination = AppDestination.Library },
+                            onOpenBook = { bookId -> destination = AppDestination.Reader(bookId) },
+                            onToggleTheme = toggleTheme,
+                        )
                 }
             }
         }
