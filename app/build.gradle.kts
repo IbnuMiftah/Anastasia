@@ -1,8 +1,19 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
+
+val localProps =
+    Properties().apply {
+        val propsFile = rootProject.file("local.properties")
+        if (propsFile.exists()) {
+            propsFile.inputStream().use(::load)
+        }
+    }
+val geminiApiKey = localProps.getProperty("GEMINI_API_KEY", "").replace("\"", "")
 
 android {
     namespace = "com.anastasia.app"
@@ -14,10 +25,12 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("String", "GEMINI_API_KEY", "\"$geminiApiKey\"")
     }
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {
@@ -31,6 +44,7 @@ dependencies {
     implementation(project(":core:reader"))
     implementation(project(":core:ai"))
     implementation(project(":core:storage"))
+    implementation(project(":core:ui"))
     implementation(project(":feature:library"))
     implementation(project(":feature:reader"))
     implementation(project(":feature:lookup-history"))

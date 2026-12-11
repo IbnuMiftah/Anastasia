@@ -50,6 +50,7 @@ tasks.register("verifyArchitecture") {
             "core/reader",
             "core/ai",
             "core/storage",
+            "core/ui",
             "feature/library",
             "feature/reader",
             "feature/lookup-history",
@@ -93,7 +94,10 @@ tasks.register("verifyArchitecture") {
                             }
                         }
 
-                        if (modulePath.startsWith("core/") && modulePath != "core/storage") {
+                        if (modulePath.startsWith("core/") &&
+                            modulePath != "core/storage" &&
+                            modulePath != "core/ui"
+                        ) {
                             if (Regex("""^import\s+android(x)?\.""", RegexOption.MULTILINE).containsMatchIn(content)) {
                                 violations += "$rel: Pure Kotlin module '$modulePath' must not import android.* or androidx.*."
                             }
@@ -121,6 +125,9 @@ tasks.register("verifyArchitecture") {
                                 if (importedFeature != ownPackageSegment) {
                                     violations += "$rel: Feature '$modulePath' must not import from feature '$importedFeature'. Move shared contracts to ':core:*'."
                                 }
+                            }
+                            if (Regex("""Color\s*\(\s*0x[0-9A-Fa-f]+""").containsMatchIn(content)) {
+                                violations += "$rel: Feature '$modulePath' must not hardcode Color(0x...) hex literals; use AnastasiaTheme.colors from ':core:ui'."
                             }
                         }
                     }

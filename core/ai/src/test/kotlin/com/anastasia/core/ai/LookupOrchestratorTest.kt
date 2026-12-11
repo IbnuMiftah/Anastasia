@@ -15,6 +15,7 @@ import com.anastasia.core.model.LookupSheetState
 import com.anastasia.core.model.QuickExplanation
 import com.anastasia.core.model.SpoilerSafeContext
 import com.anastasia.core.model.TextSelection
+import com.anastasia.core.model.TurnRole
 import com.anastasia.core.reader.SpoilerSafeContextExtractor
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -119,6 +120,43 @@ class LookupOrchestratorTest {
 
             val result = orchestrator.lookup(sampleBook, sampleSelection)
             result.shouldBeInstanceOf<LookupSheetState.OfflineUnavailable>()
+        }
+
+    @Test
+    fun `askFollowUp persists both reader and guide turns offline`() =
+        runTest {
+            val repo = FakeLookupRepository()
+            val engine =
+                object : ExplanationEngine {
+                    override suspend fun explain(context: SpoilerSafeContext): ExplanationResult =
+                        ExplanationResult.Success(
+                            QuickExplanation("Saint Petersburg, Russia.", null),
+                        )
+
+                    override suspend fun followUp(
+                        context: SpoilerSafeContext,
+                        initialExplanation: QuickExplanation,
+                        history: List<FollowUpTurn>,
+                        question: String,
+                    ): Result<String> = Result.success("It is famous for summer midnight sun.")
+                }
+
+            val orchestrator =
+                LookupOrchestrator(
+                    contextExtractor = SpoilerSafeContextExtractor(),
+                    explanationEngine = engine,
+                    lookupRepository = repo,
+                    idGenerator = { LookupId("lookup-3") },
+                    clockEpochMillis = { 1_700_000_000_000L },
+                )
+
+            val initial = orchestrator.lookup(sampleBook, sampleSelection).shouldBeInstanceOf<LookupSheetState.Ready>()
+            val updated = orchestrator.askFollowUp(sampleBook, initial.entry, "Why is it famous?").getOrThrow()
+
+            updated.followUpTurns.size shouldBe 2
+            updated.followUpTurns[0].role shouldBe TurnRole.READER
+            updated.followUpTurns[1].role shouldBe TurnRole.GUIDE
+            repo.findCached(sampleBook.id, sampleSelection)?.followUpTurns?.size shouldBe 2
         }
 
     private class FakeLookupRepository : LookupRepository {
