@@ -44,6 +44,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 
+private const val BLUR_RADIUS_DP = 11f
+private const val BEVEL_WIDTH_DP = 12f
+private const val SHADE_SOLID = 0.994f
+private const val SHADE_SHEET = 0.915f
+private const val SHADE_PILL = 0.73f
+private const val PRESS_SCALE = 0.945f
+private const val EDGE_TOP_DARK = 0.46f
+private const val EDGE_BOTTOM_DARK = 0.28f
+private const val EDGE_BOTTOM_LIGHT = 0.92f
+private const val WASH_TOP_DARK = 0.055f
+private const val WASH_TOP_LIGHT = 0.55f
+
 private const val LENS_AGSL_SHADER =
     """
 uniform shader source;
@@ -97,7 +109,7 @@ fun Modifier.anastasiaPress(
         val held by source.collectIsPressedAsState()
         val squeeze by
             animateFloatAsState(
-                targetValue = if (held) 0.945f else 1f,
+                targetValue = if (held) PRESS_SCALE else 1f,
                 animationSpec = spring(dampingRatio = 0.62f, stiffness = 620f),
                 label = "Press",
             )
@@ -132,8 +144,8 @@ private fun buildRefractionEffect(
 ): RenderEffect {
     val blur =
         android.graphics.RenderEffect.createBlurEffect(
-            11f * density,
-            11f * density,
+            BLUR_RADIUS_DP * density,
+            BLUR_RADIUS_DP * density,
             android.graphics.Shader.TileMode.CLAMP,
         )
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
@@ -143,7 +155,7 @@ private fun buildRefractionEffect(
         val shader = android.graphics.RuntimeShader(LENS_AGSL_SHADER)
         shader.setFloatUniform("bounds", widthPx, heightPx)
         shader.setFloatUniform("r", radiusPx)
-        shader.setFloatUniform("bevel", 12f * density)
+        shader.setFloatUniform("bevel", BEVEL_WIDTH_DP * density)
         val bend = android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "source")
         android.graphics.RenderEffect.createChainEffect(bend, blur).asComposeRenderEffect()
     }.getOrElse { blur.asComposeRenderEffect() }
@@ -157,24 +169,25 @@ fun AnastasiaFrost(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = AnastasiaTheme.colors
-    val page = LocalGlassBackdrop.current
-    val live = page != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !LocalStillPreview.current
+    val livePage =
+        LocalGlassBackdrop.current?.takeIf {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !LocalStillPreview.current
+        }
+    val live = livePage != null
     val shape = RoundedCornerShape(radiusDp.dp)
     var pos by remember { mutableStateOf(Offset.Zero) }
     val shade =
-        if (!live) {
-            0.994f
-        } else if (isSheet) {
-            0.915f
-        } else {
-            0.73f
+        when {
+            !live -> SHADE_SOLID
+            isSheet -> SHADE_SHEET
+            else -> SHADE_PILL
         }
     val edge =
         Brush.linearGradient(
             listOf(
-                colors.paper.copy(alpha = if (colors.isDark) 0.46f else 1f),
+                colors.paper.copy(alpha = if (colors.isDark) EDGE_TOP_DARK else 1f),
                 if (colors.isDark) colors.paper.copy(alpha = 0.11f) else colors.night.copy(alpha = 0.14f),
-                colors.paper.copy(alpha = if (colors.isDark) 0.28f else 0.92f),
+                colors.paper.copy(alpha = if (colors.isDark) EDGE_BOTTOM_DARK else EDGE_BOTTOM_LIGHT),
             ),
         )
     Box(
@@ -190,8 +203,8 @@ fun AnastasiaFrost(
                 )
                 .clip(shape),
     ) {
-        if (live && page != null) {
-            RefractiveGlassBackdrop(page = page, pos = pos, radiusDp = radiusDp)
+        if (livePage != null) {
+            RefractiveGlassBackdrop(page = livePage, pos = pos, radiusDp = radiusDp)
         }
         GlassSurfaceWash(wash = colors.glassWash, shade = shade, isDark = colors.isDark)
         content()
@@ -252,7 +265,7 @@ private fun BoxScope.GlassSurfaceWash(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            colors.paper.copy(alpha = if (isDark) 0.055f else 0.55f),
+                            colors.paper.copy(alpha = if (isDark) WASH_TOP_DARK else WASH_TOP_LIGHT),
                             Color.Transparent,
                             if (isDark) colors.night.copy(alpha = 0.06f) else colors.paper.copy(alpha = 0.14f),
                         ),

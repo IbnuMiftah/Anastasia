@@ -37,10 +37,12 @@ import com.anastasia.core.ui.AnastasiaEmptyState
 import com.anastasia.core.ui.AnastasiaIcon
 import com.anastasia.core.ui.AnastasiaIcons
 import com.anastasia.core.ui.AnastasiaLabel
+import com.anastasia.core.ui.AnastasiaLabelStyle
 import com.anastasia.core.ui.AnastasiaSearchField
 import com.anastasia.core.ui.AnastasiaTheme
 import com.anastasia.core.ui.AnastasiaThemeAction
 import com.anastasia.core.ui.AnastasiaTitle
+import com.anastasia.core.ui.SearchFieldAction
 import com.anastasia.core.ui.anastasiaPress
 
 private val SuggestedQueries = listOf("Frankenstein", "Moby-Dick", "Pride and Prejudice", "Jane Eyre", "Walden")
@@ -145,7 +147,7 @@ private fun DiscoverHeaderBlock(
         value = query,
         hint = "Search Project Gutenberg",
         onValueChange = onQueryChange,
-        onSearch = onSearch,
+        action = SearchFieldAction.Search(onSubmit = onSearch),
     )
     Spacer(modifier = Modifier.height(16.dp))
     QuickTopicChips(onSelectQuery = onSelectTopic)
@@ -170,7 +172,11 @@ private fun QuickTopicChips(onSelectQuery: (String) -> Unit) {
                         .padding(horizontal = 15.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                AnastasiaLabel(text = query, sizeSp = 13, color = colors.ink, weight = FontWeight.Medium)
+                AnastasiaLabel(
+                    text = query,
+                    color = colors.ink,
+                    style = AnastasiaLabelStyle(sizeSp = 13, weight = FontWeight.Medium),
+                )
             }
         }
     }
@@ -184,9 +190,8 @@ private fun DiscoverSectionHeader(query: String) {
         Spacer(modifier = Modifier.height(3.dp))
         AnastasiaLabel(
             text = "Public-domain books from Project Gutenberg",
-            sizeSp = 13,
             color = colors.muted,
-            maxLines = 2,
+            style = AnastasiaLabelStyle(sizeSp = 13, maxLines = 2),
         )
     } else {
         AnastasiaTitle(text = "Search results", sizeSp = 24)
@@ -213,9 +218,12 @@ private fun CatalogBookRow(
         )
         Spacer(modifier = Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
-            AnastasiaLabel(text = book.title, sizeSp = 16, weight = FontWeight.SemiBold, maxLines = 2)
+            AnastasiaLabel(
+                text = book.title,
+                style = AnastasiaLabelStyle(sizeSp = 16, weight = FontWeight.SemiBold, maxLines = 2),
+            )
             Spacer(modifier = Modifier.height(3.dp))
-            AnastasiaLabel(text = book.author, sizeSp = 13, color = colors.muted)
+            AnastasiaLabel(text = book.author, color = colors.muted, style = AnastasiaLabelStyle(sizeSp = 13))
         }
         Spacer(modifier = Modifier.width(10.dp))
         Box(

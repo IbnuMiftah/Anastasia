@@ -6,6 +6,7 @@ import com.anastasia.core.ai.LookupOrchestrator
 import com.anastasia.core.model.Book
 import com.anastasia.core.model.BookId
 import com.anastasia.core.model.BookRepository
+import com.anastasia.core.model.Chapter
 import com.anastasia.core.model.ChapterIndex
 import com.anastasia.core.model.CharacterOffset
 import com.anastasia.core.model.LookupSheetState
@@ -23,6 +24,36 @@ enum class ReaderUtilitySheet {
     Chapters,
     Typography,
 }
+
+sealed interface ReaderAction {
+    data object ToggleImmersive : ReaderAction
+
+    data object PreviousChapter : ReaderAction
+
+    data class SetUtilitySheet(val sheet: ReaderUtilitySheet?) : ReaderAction
+
+    data class SetUseSerif(val useSerif: Boolean) : ReaderAction
+
+    data class AdjustFontSize(val delta: Int) : ReaderAction
+
+    data class AdjustLineSpacing(val deltaSteps: Int) : ReaderAction
+
+    data class SelectChapter(val chapterIndex: Int) : ReaderAction
+
+    data class TapWord(val charOffset: Int) : ReaderAction
+
+    data class DoubleTapSentence(val charOffset: Int) : ReaderAction
+
+    data class SelectPhrase(val startOffset: Int, val endOffset: Int) : ReaderAction
+
+    data object DismissLookup : ReaderAction
+}
+
+internal data class ReaderProgressCallbacks(
+    val onPrevious: () -> Unit,
+    val onNext: () -> Unit,
+    val onOpenChapters: () -> Unit,
+)
 
 data class ReaderUiState(
     val book: Book? = null,
@@ -69,90 +100,31 @@ class ReaderViewModel(
         }
     }
 
-    fun setGranularity(granularity: SelectionGranularity) {
-        mutableUiState.update { it.copy(granularity = granularity) }
-    }
-
-    fun toggleImmersive() {
-        mutableUiState.update { it.copy(isImmersive = !it.isImmersive) }
-    }
-
-    fun openUtilitySheet(sheet: ReaderUtilitySheet) {
-        mutableUiState.update {
-            it.copy(
-                utilitySheet = sheet,
-                lookupState = LookupSheetState.Hidden,
-                activeSelection = null,
-            )
+    fun onReaderAction(action: ReaderAction) {
+        when (action) {
+            ReaderAction.PreviousChapter -> goToChapter(mutableUiState.value.currentChapterIndex.value - 1)
+            is ReaderAction.SelectChapter -> goToChapter(action.chapterIndex)
+            else -> dispatchNonNavAction(action)
         }
     }
 
-    fun dismissUtilitySheet() {
-        mutableUiState.update { it.copy(utilitySheet = null) }
-    }
-
-    fun setUseSerif(useSerif: Boolean) {
-        mutableUiState.update { it.copy(useSerif = useSerif) }
-    }
-
-    fun adjustFontSize(delta: Int) {
-        mutableUiState.update {
-            it.copy(fontSizeSp = (it.fontSizeSp + delta).coerceIn(MIN_FONT_SP, MAX_FONT_SP))
-        }
-    }
-
-    fun adjustLineSpacing(deltaSteps: Int) {
-        mutableUiState.update {
-            val next = (it.lineSpacingPercent + deltaSteps * 10).coerceIn(MIN_LEADING_PCT, MAX_LEADING_PCT)
-            it.copy(lineSpacingPercent = next)
-        }
-    }
-
-    fun selectChapter(chapterIndex: Int) {
-        val book = mutableUiState.value.book ?: return
-        if (chapterIndex in book.chapters.indices) {
-            goToChapter(ChapterIndex(chapterIndex))
+    private fun dispatchNonNavAction(action: ReaderAction) {
+        val lookup = resolveLookupAction(mutableUiState.value, action)
+        if (lookup != null) {
+            triggerLookup(lookup.first, lookup.second)
+        } else {
+            mutableUiState.update { current -> applyUiStateAction(current, action) ?: current }
         }
     }
 
     fun nextChapter() {
-        val state = mutableUiState.value
-        val book = state.book ?: return
-        val nextIndex = state.currentChapterIndex.value + 1
-        if (nextIndex < book.chapters.size) {
-            goToChapter(ChapterIndex(nextIndex))
-        }
-    }
-
-    fun previousChapter() {
-        val state = mutableUiState.value
-        val prevIndex = state.currentChapterIndex.value - 1
-        if (prevIndex >= 0) {
-            goToChapter(ChapterIndex(prevIndex))
-        }
+        goToChapter(mutableUiState.value.currentChapterIndex.value + 1)
     }
 
     fun onTextTapped(charOffset: Int) {
-        resolveAndExplain(charOffset, mutableUiState.value.granularity)
-    }
-
-    fun onWordTapped(charOffset: Int) {
-        resolveAndExplain(charOffset, SelectionGranularity.WORD)
-    }
-
-    fun onSentenceDoubleTapped(charOffset: Int) {
-        resolveAndExplain(charOffset, SelectionGranularity.SENTENCE)
-    }
-
-    fun onPhraseSelected(
-        startOffset: Int,
-        endOffset: Int,
-    ) {
-        val state = mutableUiState.value
-        val book = state.book ?: return
-        val chapter = book.chapters.getOrNull(state.currentChapterIndex.value) ?: return
-        val selection = PassageSelectionResolver.resolveRange(chapter, startOffset, endOffset) ?: return
-        triggerLookup(book, selection)
+        resolveChapterSelection(mutableUiState.value) { chapter ->
+            PassageSelectionResolver.resolve(chapter, charOffset, mutableUiState.value.granularity)
+        }?.let { (book, selection) -> triggerLookup(book, selection) }
     }
 
     fun onFollowUpDraftChange(draft: String) {
@@ -190,28 +162,6 @@ class ReaderViewModel(
         }
     }
 
-    fun dismissLookup() {
-        mutableUiState.update {
-            it.copy(
-                activeSelection = null,
-                lookupState = LookupSheetState.Hidden,
-                followUpDraft = "",
-                followUpError = null,
-            )
-        }
-    }
-
-    private fun resolveAndExplain(
-        charOffset: Int,
-        granularity: SelectionGranularity,
-    ) {
-        val state = mutableUiState.value
-        val book = state.book ?: return
-        val chapter = book.chapters.getOrNull(state.currentChapterIndex.value) ?: return
-        val selection = PassageSelectionResolver.resolve(chapter, charOffset, granularity) ?: return
-        triggerLookup(book, selection)
-    }
-
     private fun triggerLookup(
         book: Book,
         selection: TextSelection,
@@ -231,8 +181,10 @@ class ReaderViewModel(
         }
     }
 
-    private fun goToChapter(index: ChapterIndex) {
+    private fun goToChapter(targetIndex: Int) {
         val book = mutableUiState.value.book ?: return
+        if (targetIndex !in book.chapters.indices) return
+        val index = ChapterIndex(targetIndex)
         val position = ReadingPosition(chapterIndex = index, characterOffset = CharacterOffset(0))
         mutableUiState.update {
             it.copy(
@@ -248,10 +200,72 @@ class ReaderViewModel(
     }
 
     private companion object {
-        const val MIN_FONT_SP = 16
-        const val MAX_FONT_SP = 32
-        const val MIN_LEADING_PCT = 125
-        const val MAX_LEADING_PCT = 195
         const val MAX_FOLLOW_UP_CHARS = 1600
     }
 }
+
+private const val MIN_FONT_SP = 16
+private const val MAX_FONT_SP = 32
+private const val MIN_LEADING_PCT = 125
+private const val MAX_LEADING_PCT = 195
+private const val LEADING_STEP_PCT = 10
+
+private fun applyUiStateAction(
+    state: ReaderUiState,
+    action: ReaderAction,
+): ReaderUiState? =
+    when (action) {
+        ReaderAction.ToggleImmersive -> state.copy(isImmersive = !state.isImmersive)
+        is ReaderAction.SetUtilitySheet ->
+            if (action.sheet != null) {
+                state.copy(utilitySheet = action.sheet, lookupState = LookupSheetState.Hidden, activeSelection = null)
+            } else {
+                state.copy(utilitySheet = null)
+            }
+        is ReaderAction.SetUseSerif -> state.copy(useSerif = action.useSerif)
+        is ReaderAction.AdjustFontSize ->
+            state.copy(fontSizeSp = (state.fontSizeSp + action.delta).coerceIn(MIN_FONT_SP, MAX_FONT_SP))
+        is ReaderAction.AdjustLineSpacing -> {
+            val deltaPct = action.deltaSteps * LEADING_STEP_PCT
+            val next = (state.lineSpacingPercent + deltaPct).coerceIn(MIN_LEADING_PCT, MAX_LEADING_PCT)
+            state.copy(lineSpacingPercent = next)
+        }
+        ReaderAction.DismissLookup ->
+            state.copy(
+                activeSelection = null,
+                lookupState = LookupSheetState.Hidden,
+                followUpDraft = "",
+                followUpError = null,
+            )
+        else -> null
+    }
+
+private fun resolveLookupAction(
+    state: ReaderUiState,
+    action: ReaderAction,
+): Pair<Book, TextSelection>? =
+    when (action) {
+        is ReaderAction.TapWord ->
+            resolveChapterSelection(state) {
+                PassageSelectionResolver.resolve(it, action.charOffset, SelectionGranularity.WORD)
+            }
+        is ReaderAction.DoubleTapSentence ->
+            resolveChapterSelection(state) {
+                PassageSelectionResolver.resolve(it, action.charOffset, SelectionGranularity.SENTENCE)
+            }
+        is ReaderAction.SelectPhrase ->
+            resolveChapterSelection(state) {
+                PassageSelectionResolver.resolveRange(it, action.startOffset, action.endOffset)
+            }
+        else -> null
+    }
+
+private fun resolveChapterSelection(
+    state: ReaderUiState,
+    resolver: (Chapter) -> TextSelection?,
+): Pair<Book, TextSelection>? =
+    state.book?.let { book ->
+        book.chapters.getOrNull(state.currentChapterIndex.value)?.let { chapter ->
+            resolver(chapter)?.let { selection -> book to selection }
+        }
+    }

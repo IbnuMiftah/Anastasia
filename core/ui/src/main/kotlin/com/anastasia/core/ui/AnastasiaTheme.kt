@@ -63,8 +63,12 @@ object AnastasiaRadii {
     val Pill = 100.dp
 }
 
+private const val EASE_CONTROL_X1 = 0.2f
+private const val EASE_CONTROL_Y1 = 0.78f
+private const val EASE_CONTROL_X2 = 0.22f
+
 object AnastasiaMotion {
-    val Ease = CubicBezierEasing(0.2f, 0.78f, 0.22f, 1f)
+    val Ease = CubicBezierEasing(EASE_CONTROL_X1, EASE_CONTROL_Y1, EASE_CONTROL_X2, 1f)
 }
 
 object AnastasiaFonts {

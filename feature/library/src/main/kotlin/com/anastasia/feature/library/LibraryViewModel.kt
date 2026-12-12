@@ -90,12 +90,13 @@ class LibraryViewModel(
         _uiState.update { it.copy(isGridView = !it.isGridView) }
     }
 
-    fun openAddSheet() {
-        _uiState.update { it.copy(activeSheet = LibrarySheet.Add, errorMessage = null) }
-    }
-
-    fun openAboutSheet() {
-        _uiState.update { it.copy(activeSheet = LibrarySheet.About) }
+    fun setSheet(sheet: LibrarySheet?) {
+        _uiState.update {
+            it.copy(
+                activeSheet = sheet,
+                errorMessage = if (sheet == LibrarySheet.Add) null else it.errorMessage,
+            )
+        }
     }
 
     fun openBookDetails(book: CatalogBook) {
@@ -106,10 +107,6 @@ class LibraryViewModel(
                 errorMessage = null,
             )
         }
-    }
-
-    fun dismissSheet() {
-        _uiState.update { it.copy(activeSheet = null) }
     }
 
     fun searchCatalog(query: String = _uiState.value.searchQuery) {
