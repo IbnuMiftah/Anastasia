@@ -5,52 +5,54 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.anastasia.core.model.Book
 import com.anastasia.core.model.BookId
-import com.anastasia.core.model.CatalogBook
-import com.anastasia.core.ui.AnastasiaBackdrop
-import com.anastasia.core.ui.AnastasiaGhostButton
-import com.anastasia.core.ui.AnastasiaGlassBar
-import com.anastasia.core.ui.AnastasiaGlassCard
-import com.anastasia.core.ui.AnastasiaPrimaryButton
-import com.anastasia.core.ui.AnastasiaSpacing
-import com.anastasia.core.ui.AnastasiaTextField
+import com.anastasia.core.ui.AnastasiaCircleAction
+import com.anastasia.core.ui.AnastasiaIcon
+import com.anastasia.core.ui.AnastasiaIcons
+import com.anastasia.core.ui.AnastasiaLabel
+import com.anastasia.core.ui.AnastasiaLabelStyle
+import com.anastasia.core.ui.AnastasiaMark
+import com.anastasia.core.ui.AnastasiaSearchField
 import com.anastasia.core.ui.AnastasiaTheme
-import com.anastasia.core.ui.ThemeToggleButton
+import com.anastasia.core.ui.AnastasiaThemeAction
+import com.anastasia.core.ui.AnastasiaTitle
+import com.anastasia.core.ui.anastasiaPress
 
-private data class LibraryActions(
-    val onImportClick: () -> Unit,
+private const val LIBRARY_GRID_COLUMNS = 3
+
+private data class LibraryScreenActions(
     val onOpenBook: (BookId) -> Unit,
-    val onQueryChange: (String) -> Unit,
-    val onSearch: () -> Unit,
-    val onDownload: (CatalogBook) -> Unit,
+    val onOpenDiscover: () -> Unit,
+    val onToggleTheme: () -> Unit,
+    val onImportClick: () -> Unit,
 )
 
 @Composable
 fun LibraryScreen(
     viewModel: LibraryViewModel,
     onOpenBook: (BookId) -> Unit,
-    onOpenHistory: () -> Unit,
+    onOpenDiscover: () -> Unit,
     onToggleTheme: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -65,194 +67,161 @@ fun LibraryScreen(
                 }
             }
         }
-
-    val actions =
-        LibraryActions(
-            onImportClick = { documentPicker.launch(arrayOf("application/epub+zip", "text/plain")) },
-            onOpenBook = onOpenBook,
-            onQueryChange = viewModel::onQueryChange,
-            onSearch = { viewModel.searchCatalog() },
-            onDownload = viewModel::downloadBook,
-        )
-
-    AnastasiaBackdrop {
-        Column(modifier = Modifier.fillMaxSize().padding(AnastasiaSpacing.Screen)) {
-            LibraryTopBar(onOpenHistory = onOpenHistory, onToggleTheme = onToggleTheme)
-            Spacer(modifier = Modifier.height(AnastasiaSpacing.Medium))
-            LibraryContent(
-                state = state,
-                actions = actions,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun LibraryTopBar(
-    onOpenHistory: () -> Unit,
-    onToggleTheme: () -> Unit,
-) {
-    val colors = AnastasiaTheme.colors
-    AnastasiaGlassBar(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(text = "Anastasia", style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary)
-            Row(horizontalArrangement = Arrangement.spacedBy(AnastasiaSpacing.Small)) {
-                AnastasiaGhostButton(text = "Lookups", onClick = onOpenHistory)
-                ThemeToggleButton(isDark = colors.isDark, onToggle = onToggleTheme)
-            }
-        }
-    }
-}
-
-@Composable
-private fun LibraryContent(
-    state: LibraryUiState,
-    actions: LibraryActions,
-    modifier: Modifier,
-) {
-    val colors = AnastasiaTheme.colors
-    LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(AnastasiaSpacing.Medium)) {
-        item { OfflineHeader(onImportClick = actions.onImportClick) }
-
-        if (state.errorMessage != null) {
-            item { Text(text = state.errorMessage, color = colors.destructive) }
-        }
-
-        if (state.offlineBooks.isEmpty()) {
-            item {
-                AnastasiaGlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "No offline books yet. Download a classic below or import an EPUB/TXT file.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textMuted,
-                    )
-                }
-            }
-        } else {
-            items(state.offlineBooks, key = { it.id.value }) { book ->
-                OfflineBookCard(book = book, onClick = { actions.onOpenBook(book.id) })
-            }
-        }
-
-        item {
-            CatalogSearchHeader(
-                query = state.searchQuery,
-                onQueryChange = actions.onQueryChange,
-                onSearch = actions.onSearch,
-            )
-        }
-
-        when (val catalog = state.catalogState) {
-            CatalogLoadState.Idle ->
-                item {
-                    Text(
-                        text = "Search Project Gutenberg public-domain classics.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textMuted,
-                    )
-                }
-            CatalogLoadState.Loading -> item { CircularProgressIndicator() }
-            is CatalogLoadState.OfflineError ->
-                item { Text(text = catalog.message, color = colors.destructive) }
-            is CatalogLoadState.Loaded ->
-                items(catalog.books, key = { it.remoteId }) { item ->
-                    CatalogBookCard(
-                        book = item,
-                        isDownloading = state.downloadingRemoteId == item.remoteId,
-                        onDownload = { actions.onDownload(item) },
-                    )
-                }
-        }
-    }
-}
-
-@Composable
-private fun OfflineHeader(onImportClick: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = "My Offline Books",
-            style = MaterialTheme.typography.titleMedium,
-            color = AnastasiaTheme.colors.textPrimary,
-        )
-        AnastasiaPrimaryButton(text = "Import EPUB / TXT", onClick = onImportClick)
-    }
-}
-
-@Composable
-private fun CatalogSearchHeader(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onSearch: () -> Unit,
-) {
-    Spacer(modifier = Modifier.height(AnastasiaSpacing.Small))
-    Text(
-        text = "Public Domain Classics",
-        style = MaterialTheme.typography.titleMedium,
-        color = AnastasiaTheme.colors.textPrimary,
+    LibraryBookLazyList(
+        state = state,
+        viewModel = viewModel,
+        actions =
+            LibraryScreenActions(
+                onOpenBook = onOpenBook,
+                onOpenDiscover = onOpenDiscover,
+                onToggleTheme = onToggleTheme,
+                onImportClick = { documentPicker.launch(arrayOf("application/epub+zip", "text/plain")) },
+            ),
     )
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(top = AnastasiaSpacing.Small),
-        horizontalArrangement = Arrangement.spacedBy(AnastasiaSpacing.Small),
-        verticalAlignment = Alignment.CenterVertically,
+}
+
+@Composable
+private fun LibraryBookLazyList(
+    state: LibraryUiState,
+    viewModel: LibraryViewModel,
+    actions: LibraryScreenActions,
+) {
+    val filteredBooks = filterOfflineBooks(state.offlineBooks, state.libraryQuery)
+    val continueBook = state.offlineBooks.firstOrNull()
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 17.dp, bottom = 120.dp),
     ) {
-        AnastasiaTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            placeholder = "Search e.g. White Nights",
-            modifier = Modifier.weight(1f),
+        item {
+            LibraryBrandHeader(
+                onAboutClick = { viewModel.setSheet(LibrarySheet.About) },
+                onToggleTheme = actions.onToggleTheme,
+                onAddClick = { viewModel.setSheet(LibrarySheet.Add) },
+            )
+            Spacer(modifier = Modifier.height(25.dp))
+        }
+        if (state.errorMessage != null) {
+            item {
+                AnastasiaLabel(
+                    text = state.errorMessage,
+                    color = AnastasiaTheme.colors.destructive,
+                    style = AnastasiaLabelStyle(sizeSp = 13, maxLines = 3),
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+        }
+        if (!state.isLibrarySearchOpen && continueBook != null) {
+            item {
+                ContinueReadingCard(book = continueBook, onClick = { actions.onOpenBook(continueBook.id) })
+                Spacer(modifier = Modifier.height(20.dp))
+            }
+        }
+        item {
+            MyLibraryHeader(
+                state = state,
+                onToggleSearch = viewModel::toggleLibrarySearch,
+                onToggleGrid = viewModel::toggleGridView,
+                onQueryChange = viewModel::onLibraryQueryChange,
+            )
+        }
+        libraryBooksItems(
+            filteredBooks = filteredBooks,
+            hasAnyBooks = state.offlineBooks.isNotEmpty(),
+            isGridView = state.isGridView,
+            actions = actions,
         )
-        AnastasiaPrimaryButton(text = "Search", onClick = onSearch)
     }
 }
 
 @Composable
-private fun OfflineBookCard(
-    book: Book,
-    onClick: () -> Unit,
+private fun LibraryBrandHeader(
+    onAboutClick: () -> Unit,
+    onToggleTheme: () -> Unit,
+    onAddClick: () -> Unit,
 ) {
-    val colors = AnastasiaTheme.colors
-    AnastasiaGlassCard(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Text(text = book.title, style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
-        Text(text = book.author, style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
-    }
-}
-
-@Composable
-private fun CatalogBookCard(
-    book: CatalogBook,
-    isDownloading: Boolean,
-    onDownload: () -> Unit,
-) {
-    val colors = AnastasiaTheme.colors
-    AnastasiaGlassCard(modifier = Modifier.fillMaxWidth()) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.weight(1f).anastasiaPress(contentDesc = "About Anastasia", onClick = onAboutClick),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f).padding(end = AnastasiaSpacing.Small)) {
-                Text(text = book.title, style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
-                Text(text = book.author, style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
-            }
-            AnastasiaPrimaryButton(
-                text = if (isDownloading) "Saving..." else "Download",
-                onClick = onDownload,
-                enabled = !isDownloading,
+            AnastasiaMark(widthDp = 33)
+            Spacer(modifier = Modifier.width(9.dp))
+            AnastasiaTitle(text = "Anastasia", sizeSp = 30, modifier = Modifier.offset(y = 3.dp))
+        }
+        AnastasiaThemeAction(onToggleTheme = onToggleTheme)
+        Spacer(modifier = Modifier.width(10.dp))
+        AnastasiaCircleAction(
+            iconRes = AnastasiaIcons.Plus,
+            contentDesc = "Add a book",
+            filled = true,
+            glyphDp = 24,
+            onClick = onAddClick,
+        )
+    }
+}
+
+@Composable
+private fun MyLibraryHeader(
+    state: LibraryUiState,
+    onToggleSearch: () -> Unit,
+    onToggleGrid: () -> Unit,
+    onQueryChange: (String) -> Unit,
+) {
+    Row(modifier = Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+        AnastasiaTitle(text = "My library", sizeSp = 31, modifier = Modifier.weight(1f).offset(y = 3.dp))
+        Box(
+            modifier =
+                Modifier
+                    .size(44.dp)
+                    .anastasiaPress(
+                        contentDesc = if (state.isLibrarySearchOpen) "Close search" else "Search library",
+                        onClick = onToggleSearch,
+                    ),
+            contentAlignment = Alignment.Center,
+        ) {
+            AnastasiaIcon(
+                iconRes = if (state.isLibrarySearchOpen) AnastasiaIcons.Close else AnastasiaIcons.Search,
+                sizeDp = 22,
+            )
+        }
+        Box(
+            modifier =
+                Modifier
+                    .width(38.dp)
+                    .height(44.dp)
+                    .anastasiaPress(
+                        contentDesc = if (state.isGridView) "List view" else "Grid view",
+                        onClick = onToggleGrid,
+                    ),
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            AnastasiaIcon(
+                iconRes = if (state.isGridView) AnastasiaIcons.List else AnastasiaIcons.Grid,
+                sizeDp = 23,
             )
         }
     }
+    if (state.isLibrarySearchOpen) {
+        Spacer(modifier = Modifier.height(12.dp))
+        AnastasiaSearchField(
+            value = state.libraryQuery,
+            hint = "Search titles or authors",
+            onValueChange = onQueryChange,
+        )
+    }
+    Spacer(modifier = Modifier.height(11.dp))
 }
 
-private fun resolveDisplayName(
+private fun filterOfflineBooks(
+    books: List<Book>,
+    query: String,
+): List<Book> {
+    val trimmed = query.trim()
+    if (trimmed.isEmpty()) return books
+    return books.filter { "${it.title} ${it.author}".contains(trimmed, ignoreCase = true) }
+}
+
+internal fun resolveDisplayName(
     context: Context,
     uri: Uri,
 ): String {
@@ -262,4 +231,31 @@ private fun resolveDisplayName(
             if (it.moveToFirst()) it.getString(0) else null
         }
     return name?.takeIf { it.isNotBlank() } ?: "imported.txt"
+}
+
+private fun LazyListScope.libraryBooksItems(
+    filteredBooks: List<Book>,
+    hasAnyBooks: Boolean,
+    isGridView: Boolean,
+    actions: LibraryScreenActions,
+) {
+    when {
+        filteredBooks.isEmpty() ->
+            item {
+                LibraryEmptySection(
+                    hasAnyBooks = hasAnyBooks,
+                    onImportClick = actions.onImportClick,
+                    onDiscoverClick = actions.onOpenDiscover,
+                )
+            }
+        isGridView ->
+            items(filteredBooks.chunked(LIBRARY_GRID_COLUMNS)) { rowBooks ->
+                LibraryGridRow(books = rowBooks, onOpenBook = actions.onOpenBook)
+                Spacer(modifier = Modifier.height(22.dp))
+            }
+        else ->
+            items(filteredBooks, key = { it.id.value }) { book ->
+                OfflineBookLine(book = book, onClick = { actions.onOpenBook(book.id) })
+            }
+    }
 }
