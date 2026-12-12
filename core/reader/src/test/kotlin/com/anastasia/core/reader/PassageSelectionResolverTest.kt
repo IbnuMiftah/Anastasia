@@ -58,8 +58,20 @@ class PassageSelectionResolverTest {
     }
 
     @Test
+    fun `range resolution expands to full word boundaries in either drag direction`() {
+        val start = chapter.body.indexOf("wonderful") + 2
+        val end = chapter.body.indexOf("night") + 2
+        val forward = PassageSelectionResolver.resolveRange(chapter, start, end).shouldNotBeNull()
+        val backward = PassageSelectionResolver.resolveRange(chapter, end, start).shouldNotBeNull()
+
+        forward.selectedText shouldBe "wonderful night"
+        backward shouldBe forward
+    }
+
+    @Test
     fun `blank chapter returns null cleanly`() {
         val emptyChapter = Chapter(index = ChapterIndex(0), title = "Empty", body = "   ")
         PassageSelectionResolver.resolve(emptyChapter, 0, SelectionGranularity.WORD).shouldBeNull()
+        PassageSelectionResolver.resolveRange(emptyChapter, 0, 1).shouldBeNull()
     }
 }

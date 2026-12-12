@@ -1,11 +1,15 @@
 package com.anastasia.app
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -32,6 +36,7 @@ import com.anastasia.core.reader.SpoilerSafeContextExtractor
 import com.anastasia.core.ui.AnastasiaTheme
 import com.anastasia.core.ui.ThemeMode
 import com.anastasia.feature.lookuphistory.LookupHistoryScreen
+import com.anastasia.feature.lookuphistory.LookupHistorySheetHost
 import com.anastasia.feature.lookuphistory.LookupHistoryViewModel
 import com.anastasia.feature.reader.ReaderScreen
 import com.anastasia.feature.reader.ReaderViewModel
@@ -48,27 +53,21 @@ class AnastasiaEndToEndUiTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun libraryScreenRendersTogglesThemeAndOpensSavedLookups() {
-        composeRule.onNodeWithText("Anastasia").assertIsDisplayed()
-        composeRule.onNodeWithText("My Offline Books").assertIsDisplayed()
-        composeRule.onNodeWithText("Public Domain Classics").assertIsDisplayed()
-
-        val hasDarkToggle =
-            runCatching { composeRule.onNodeWithText("Dark").assertIsDisplayed() }.isSuccess
-        if (hasDarkToggle) {
-            composeRule.onNodeWithText("Dark").performClick()
-            composeRule.onNodeWithText("Light").assertIsDisplayed()
-        } else {
-            composeRule.onNodeWithText("Light").performClick()
-            composeRule.onNodeWithText("Dark").assertIsDisplayed()
+    fun libraryScreenRendersSwitchesTabsAndTogglesTheme() {
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching { composeRule.onNodeWithText("My library").assertIsDisplayed() }.isSuccess
         }
+        composeRule.onNodeWithText("Anastasia").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Switch theme").performClick()
 
-        composeRule.onNodeWithText("Lookups").performClick()
-        composeRule.onNodeWithText("Saved Lookups").assertIsDisplayed()
-        composeRule.onNodeWithText("All Types").assertIsDisplayed()
+        composeRule.onNodeWithText("Discover").performClick()
+        composeRule.onNodeWithText("Free to read").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Saved").performClick()
+        composeRule.onNodeWithText("Saved lookups").assertIsDisplayed()
 
         composeRule.onNodeWithText("Library").performClick()
-        composeRule.onNodeWithText("My Offline Books").assertIsDisplayed()
+        composeRule.onNodeWithText("My library").assertIsDisplayed()
     }
 }
 
@@ -111,7 +110,7 @@ class ReaderAndHistoryFlowUiTest {
 
         composeRule.setContent {
             if (!showHistory) {
-                AnastasiaTheme(themeMode = ThemeMode.DARK) {
+                AnastasiaTheme(themeMode = ThemeMode.DARK, stillPreview = true) {
                     ReaderScreen(
                         bookId = sampleBook.id,
                         viewModel = readerViewModel,
@@ -120,29 +119,26 @@ class ReaderAndHistoryFlowUiTest {
                     )
                 }
             } else {
-                AnastasiaTheme(themeMode = ThemeMode.LIGHT) {
-                    LookupHistoryScreen(
-                        viewModel = historyViewModel,
-                        onBack = {},
-                        onOpenBook = {},
-                        onToggleTheme = {},
-                    )
+                AnastasiaTheme(themeMode = ThemeMode.LIGHT, stillPreview = true) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        LookupHistoryScreen(viewModel = historyViewModel, onToggleTheme = {})
+                        LookupHistorySheetHost(viewModel = historyViewModel, onOpenBook = {})
+                    }
                 }
             }
         }
 
         composeRule.onNodeWithText("First Night").assertIsDisplayed()
-        composeRule.onNodeWithText("Sentence").performClick()
         composeRule.onNodeWithText("It was a wonderful night in Petersburg.").performClick()
 
         composeRule.onNodeWithText("Saint Petersburg, Russia.").assertIsDisplayed()
-        composeRule.onNodeWithText("Ask follow-up...").performTextInput("Why white nights?")
-        composeRule.onNodeWithText("Ask").performClick()
-        composeRule.onNodeWithText("Guide: High northern latitude twilight.").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Ask a follow-up…").performTextInput("Why white nights?")
+        composeRule.onNodeWithContentDescription("Send question").performClick()
+        composeRule.onNodeWithText("High northern latitude twilight.").assertIsDisplayed()
 
         composeRule.runOnIdle { showHistory = true }
-        composeRule.onNodeWithText("Saved Lookups").assertIsDisplayed()
-        composeRule.onNodeWithText("It was a wonderful night in Petersburg.").assertIsDisplayed()
+        composeRule.onNodeWithText("Saved lookups").assertIsDisplayed()
+        composeRule.onNodeWithText("Saint Petersburg, Russia.").assertIsDisplayed()
     }
 
     private companion object {

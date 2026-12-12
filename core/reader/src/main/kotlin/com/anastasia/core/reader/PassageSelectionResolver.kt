@@ -27,6 +27,25 @@ object PassageSelectionResolver {
         return range?.let { buildSelection(chapter, it) }
     }
 
+    fun resolveRange(
+        chapter: Chapter,
+        startOffset: Int,
+        endOffset: Int,
+    ): TextSelection? {
+        val body = chapter.body
+        if (body.isBlank()) return null
+
+        val clampedStart = startOffset.coerceIn(0, body.lastIndex)
+        val clampedEnd = endOffset.coerceIn(0, body.lastIndex)
+        val low = minOf(clampedStart, clampedEnd)
+        val high = maxOf(clampedStart, clampedEnd)
+        val startRange = findWordRange(body, low)
+        val endRange = findWordRange(body, high)
+        val mergedStart = startRange?.first ?: low
+        val mergedEnd = endRange?.last ?: high
+        return buildSelection(chapter, mergedStart..mergedEnd)
+    }
+
     private fun buildSelection(
         chapter: Chapter,
         range: IntRange,

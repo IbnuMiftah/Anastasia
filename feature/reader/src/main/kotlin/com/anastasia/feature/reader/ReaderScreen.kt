@@ -1,22 +1,32 @@
 package com.anastasia.feature.reader
 
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -26,41 +36,38 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.anastasia.core.model.Book
 import com.anastasia.core.model.BookId
 import com.anastasia.core.model.Chapter
-import com.anastasia.core.model.LookupEntry
 import com.anastasia.core.model.LookupSheetState
 import com.anastasia.core.model.TextSelection
-import com.anastasia.core.model.TurnRole
-import com.anastasia.core.reader.SelectionGranularity
-import com.anastasia.core.ui.AnastasiaBackdrop
-import com.anastasia.core.ui.AnastasiaGhostButton
-import com.anastasia.core.ui.AnastasiaGlassBar
-import com.anastasia.core.ui.AnastasiaGlassCard
-import com.anastasia.core.ui.AnastasiaGlassSheet
-import com.anastasia.core.ui.AnastasiaPillBadge
-import com.anastasia.core.ui.AnastasiaPrimaryButton
-import com.anastasia.core.ui.AnastasiaSpacing
-import com.anastasia.core.ui.AnastasiaTextField
+import com.anastasia.core.ui.AnastasiaCircleAction
+import com.anastasia.core.ui.AnastasiaEmptyState
+import com.anastasia.core.ui.AnastasiaFonts
+import com.anastasia.core.ui.AnastasiaFrost
+import com.anastasia.core.ui.AnastasiaIcon
+import com.anastasia.core.ui.AnastasiaIcons
+import com.anastasia.core.ui.AnastasiaLabel
+import com.anastasia.core.ui.AnastasiaPillButton
 import com.anastasia.core.ui.AnastasiaTheme
-import com.anastasia.core.ui.ThemeToggleButton
-
-private data class ReaderActions(
-    val onBack: () -> Unit,
-    val onToggleTheme: () -> Unit,
-    val onSelectGranularity: (SelectionGranularity) -> Unit,
-    val onPreviousChapter: () -> Unit,
-    val onNextChapter: () -> Unit,
-    val onTapOffset: (Int) -> Unit,
-    val onFollowUpDraftChange: (String) -> Unit,
-    val onSubmitFollowUp: () -> Unit,
-    val onDismissLookup: () -> Unit,
-)
+import com.anastasia.core.ui.AnastasiaTitle
+import com.anastasia.core.ui.anastasiaPress
+import com.anastasia.core.ui.rememberAnastasiaHaptics
 
 @Composable
 fun ReaderScreen(
@@ -74,326 +81,530 @@ fun ReaderScreen(
     }
 
     val state by viewModel.uiState.collectAsState()
-    val actions =
-        ReaderActions(
-            onBack = onBack,
-            onToggleTheme = onToggleTheme,
-            onSelectGranularity = viewModel::setGranularity,
-            onPreviousChapter = viewModel::previousChapter,
-            onNextChapter = viewModel::nextChapter,
-            onTapOffset = viewModel::onTextTapped,
-            onFollowUpDraftChange = viewModel::onFollowUpDraftChange,
-            onSubmitFollowUp = viewModel::submitFollowUp,
-            onDismissLookup = viewModel::dismissLookup,
-        )
-
-    AnastasiaBackdrop {
-        val book = state.book
+    val book = state.book
+    Box(modifier = Modifier.fillMaxSize().background(AnastasiaTheme.colors.canvas)) {
         when {
-            state.loadError != null -> ReaderErrorState(state.loadError.orEmpty(), actions.onBack)
-            book == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
-            else -> ReaderBody(book = book, state = state, actions = actions)
+            state.loadError != null -> ReaderLoadError(message = state.loadError.orEmpty(), onBack = onBack)
+            book == null ->
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = AnastasiaTheme.colors.ink)
+                }
+            else ->
+                ReaderContentHost(
+                    book = book,
+                    state = state,
+                    viewModel = viewModel,
+                    onBack = onBack,
+                    onToggleTheme = onToggleTheme,
+                )
         }
     }
 }
 
 @Composable
-private fun ReaderErrorState(
+private fun ReaderLoadError(
     message: String,
     onBack: () -> Unit,
 ) {
-    Box(modifier = Modifier.fillMaxSize().padding(AnastasiaSpacing.Screen), contentAlignment = Alignment.Center) {
-        AnastasiaGlassCard {
-            Text(text = message, color = AnastasiaTheme.colors.destructive)
-            Spacer(modifier = Modifier.height(AnastasiaSpacing.Medium))
-            AnastasiaGhostButton(text = "Back to Library", onClick = onBack)
-        }
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        AnastasiaEmptyState(title = "Unable to open book", body = message)
+        AnastasiaPillButton(text = "Back to library", iconRes = AnastasiaIcons.BookCheck, onClick = onBack)
     }
 }
 
 @Composable
-private fun ReaderBody(
+private fun BoxScope.ReaderContentHost(
     book: Book,
     state: ReaderUiState,
-    actions: ReaderActions,
+    viewModel: ReaderViewModel,
+    onBack: () -> Unit,
+    onToggleTheme: () -> Unit,
 ) {
-    val chapter = book.chapters.getOrNull(state.currentChapterIndex.value) ?: return
-    val scrollState = rememberScrollState()
-    LaunchedEffect(chapter.index) { scrollState.scrollTo(0) }
+    val chapterIndex = state.currentChapterIndex.value
+    val chapter = book.chapters.getOrNull(chapterIndex) ?: return
 
-    Box(modifier = Modifier.fillMaxSize().padding(AnastasiaSpacing.Screen)) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            ReaderTopBar(book = book, chapterIndex = chapter.index.value, actions = actions)
-            Spacer(modifier = Modifier.height(AnastasiaSpacing.Medium))
-            Column(
-                modifier = Modifier.weight(1f).verticalScroll(scrollState),
-                verticalArrangement = Arrangement.spacedBy(AnastasiaSpacing.Medium),
-            ) {
-                Text(
-                    text = chapter.title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = AnastasiaTheme.colors.textPrimary,
-                )
-                Text(
-                    text = "Tap any ${state.granularity.name.lowercase()} for a spoiler-free explanation.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AnastasiaTheme.colors.textMuted,
-                )
-                TappableChapterText(
-                    chapter = chapter,
-                    activeSelection = state.activeSelection,
-                    onTapOffset = actions.onTapOffset,
-                )
-            }
-            Spacer(modifier = Modifier.height(AnastasiaSpacing.Medium))
-            ReaderBottomBar(
-                chapterIndex = chapter.index.value,
-                totalChapters = book.chapters.size,
-                granularity = state.granularity,
-                actions = actions,
-            )
-        }
-
-        if (state.lookupState !is LookupSheetState.Hidden) {
-            QuickLookupOverlay(
-                state = state,
-                actions = actions,
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
-        }
-    }
+    ReaderChapterScroll(
+        book = book,
+        chapter = chapter,
+        chapterIndex = chapterIndex,
+        state = state,
+        viewModel = viewModel,
+        onBack = onBack,
+    )
+    ReaderTopChrome(
+        visible = !state.isImmersive,
+        bookTitle = book.title,
+        onBack = onBack,
+        onOpenChapters = { viewModel.openUtilitySheet(ReaderUtilitySheet.Chapters) },
+        onOpenTypography = { viewModel.openUtilitySheet(ReaderUtilitySheet.Typography) },
+    )
+    ReaderBottomProgressBar(
+        visible = !state.isImmersive && state.lookupState is LookupSheetState.Hidden,
+        chapterIndex = chapterIndex,
+        totalChapters = book.chapters.size,
+        onPrevious = viewModel::previousChapter,
+        onNext = viewModel::nextChapter,
+        onOpenChapters = { viewModel.openUtilitySheet(ReaderUtilitySheet.Chapters) },
+    )
+    ReaderSheetHost(
+        book = book,
+        state = state,
+        viewModel = viewModel,
+        onToggleTheme = onToggleTheme,
+    )
 }
 
 @Composable
-private fun ReaderTopBar(
+private fun BoxScope.ReaderChapterScroll(
     book: Book,
+    chapter: Chapter,
     chapterIndex: Int,
-    actions: ReaderActions,
+    state: ReaderUiState,
+    viewModel: ReaderViewModel,
+    onBack: () -> Unit,
 ) {
-    val colors = AnastasiaTheme.colors
-    AnastasiaGlassBar(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AnastasiaGhostButton(text = "Library", onClick = actions.onBack)
-            Column(
-                modifier = Modifier.weight(1f).padding(horizontal = AnastasiaSpacing.Small),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(text = book.title, style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
-                Text(
-                    text = "Chapter ${chapterIndex + 1} of ${book.chapters.size}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textMuted,
-                )
-            }
-            ThemeToggleButton(isDark = colors.isDark, onToggle = actions.onToggleTheme)
+    val listState = rememberLazyListState()
+    LaunchedEffect(chapter.index) { listState.scrollToItem(0) }
+
+    LazyColumn(
+        modifier =
+            Modifier
+                .widthIn(max = 680.dp)
+                .fillMaxSize()
+                .align(Alignment.TopCenter)
+                .pointerInput(Unit) { detectTapGestures { viewModel.toggleImmersive() } },
+        state = listState,
+        contentPadding = PaddingValues(start = 26.dp, top = 107.dp, end = 26.dp, bottom = 128.dp),
+    ) {
+        item { ChapterHeading(chapterNumber = chapterIndex + 1, title = chapter.title) }
+        item {
+            InteractiveChapterBody(
+                chapter = chapter,
+                state = state,
+                onTapWord = viewModel::onWordTapped,
+                onDoubleTapSentence = viewModel::onSentenceDoubleTapped,
+                onDragPhrase = viewModel::onPhraseSelected,
+                onToggleImmersive = viewModel::toggleImmersive,
+            )
+        }
+        item {
+            ChapterEndAction(
+                hasNextChapter = chapterIndex < book.chapters.lastIndex,
+                onNextChapter = viewModel::nextChapter,
+                onBack = onBack,
+            )
         }
     }
 }
 
 @Composable
-private fun TappableChapterText(
-    chapter: Chapter,
-    activeSelection: TextSelection?,
-    onTapOffset: (Int) -> Unit,
+private fun ChapterEndAction(
+    hasNextChapter: Boolean,
+    onNextChapter: () -> Unit,
+    onBack: () -> Unit,
+) {
+    Spacer(modifier = Modifier.height(34.dp))
+    if (hasNextChapter) {
+        AnastasiaPillButton(
+            text = "Next chapter",
+            iconRes = AnastasiaIcons.ArrowRight,
+            onClick = onNextChapter,
+        )
+    } else {
+        AnastasiaPillButton(
+            text = "Back to library",
+            iconRes = AnastasiaIcons.BookCheck,
+            onClick = onBack,
+        )
+    }
+}
+
+@Composable
+private fun ChapterHeading(
+    chapterNumber: Int,
+    title: String,
 ) {
     val colors = AnastasiaTheme.colors
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Spacer(modifier = Modifier.height(8.dp))
+        AnastasiaLabel(
+            text = "CHAPTER $chapterNumber",
+            sizeSp = 11,
+            color = colors.muted,
+            weight = FontWeight.SemiBold,
+            trackingSp = 2.15f,
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        AnastasiaTitle(text = title, sizeSp = 36, maxLines = 4, center = true)
+        Spacer(modifier = Modifier.height(28.dp))
+    }
+}
+
+@Composable
+private fun InteractiveChapterBody(
+    chapter: Chapter,
+    state: ReaderUiState,
+    onTapWord: (Int) -> Unit,
+    onDoubleTapSentence: (Int) -> Unit,
+    onDragPhrase: (Int, Int) -> Unit,
+    onToggleImmersive: () -> Unit,
+) {
+    val colors = AnastasiaTheme.colors
+    val haptics = rememberAnastasiaHaptics()
     var layoutResult by remember(chapter.index) { mutableStateOf<TextLayoutResult?>(null) }
+    var dragPreviewRange by remember(chapter.index) { mutableStateOf<IntRange?>(null) }
     val annotated =
-        remember(chapter.body, activeSelection, colors.highlightSelection) {
-            buildAnnotatedString {
-                append(chapter.body)
-                if (activeSelection != null && activeSelection.chapterIndex == chapter.index) {
-                    val start = activeSelection.startOffset.value.coerceIn(0, chapter.body.length)
-                    val end = activeSelection.endOffset.value.coerceIn(start, chapter.body.length)
-                    addStyle(SpanStyle(background = colors.highlightSelection), start, end)
-                }
-            }
-        }
+        buildHighlightedChapterText(
+            chapter = chapter,
+            activeSelection = state.activeSelection,
+            dragRange = dragPreviewRange,
+            highlightColor = colors.highlightSelection,
+        )
+    val style = readerBodyTextStyle(state = state, inkColor = colors.ink)
 
     BasicText(
         text = annotated,
-        style = MaterialTheme.typography.bodyLarge.copy(color = colors.textPrimary),
+        style = style,
         onTextLayout = { layoutResult = it },
         modifier =
             Modifier
                 .fillMaxWidth()
-                .pointerInput(chapter.index, chapter.body) {
-                    detectTapGestures { position ->
-                        val offset = layoutResult?.getOffsetForPosition(position) ?: return@detectTapGestures
-                        onTapOffset(offset)
-                    }
-                },
+                .semantics {
+                    customActions =
+                        listOf(
+                            CustomAccessibilityAction("Explain chapter opening") {
+                                onDoubleTapSentence(0)
+                                true
+                            },
+                        )
+                }
+                .chapterTapGestures(
+                    chapter = chapter,
+                    layoutProvider = { layoutResult },
+                    onTapWord = onTapWord,
+                    onDoubleTapSentence = onDoubleTapSentence,
+                    onToggleImmersive = onToggleImmersive,
+                )
+                .chapterDragGestures(
+                    chapter = chapter,
+                    layoutProvider = { layoutResult },
+                    onTick = haptics::tick,
+                    onRangeChange = { dragPreviewRange = it },
+                    onCommitPhrase = { range ->
+                        dragPreviewRange = null
+                        onDragPhrase(range.first, range.last)
+                    },
+                ),
     )
 }
 
+private fun readerBodyTextStyle(
+    state: ReaderUiState,
+    inkColor: Color,
+): TextStyle =
+    TextStyle(
+        color = inkColor,
+        fontFamily = if (state.useSerif) AnastasiaFonts.Roman else AnastasiaFonts.Sans,
+        fontSize = state.fontSizeSp.sp,
+        lineHeight = (state.fontSizeSp * state.lineSpacingPercent / 100f).sp,
+        letterSpacing = if (state.useSerif) 0.sp else (-0.15).sp,
+        lineBreak = LineBreak.Paragraph,
+        hyphens = Hyphens.Auto,
+    )
+
+private fun Modifier.chapterTapGestures(
+    chapter: Chapter,
+    layoutProvider: () -> TextLayoutResult?,
+    onTapWord: (Int) -> Unit,
+    onDoubleTapSentence: (Int) -> Unit,
+    onToggleImmersive: () -> Unit,
+): Modifier =
+    pointerInput(chapter.index, chapter.body) {
+        detectTapGestures(
+            onTap = { point ->
+                val result = layoutProvider() ?: return@detectTapGestures
+                val line = result.getLineForVerticalPosition(point.y)
+                val outsideLine =
+                    point.x > result.getLineRight(line) + 4.dp.toPx() || point.x < result.getLineLeft(line)
+                if (outsideLine) {
+                    onToggleImmersive()
+                } else {
+                    onTapWord(result.getOffsetForPosition(point))
+                }
+            },
+            onDoubleTap = { point ->
+                val result = layoutProvider() ?: return@detectTapGestures
+                onDoubleTapSentence(result.getOffsetForPosition(point))
+            },
+        )
+    }
+
+private fun Modifier.chapterDragGestures(
+    chapter: Chapter,
+    layoutProvider: () -> TextLayoutResult?,
+    onTick: () -> Unit,
+    onRangeChange: (IntRange?) -> Unit,
+    onCommitPhrase: (IntRange) -> Unit,
+): Modifier =
+    pointerInput(chapter.index, chapter.body) {
+        var anchor = 0
+        var activeRange: IntRange? = null
+        detectDragGesturesAfterLongPress(
+            onDragStart = { point ->
+                val result = layoutProvider() ?: return@detectDragGesturesAfterLongPress
+                anchor = result.getOffsetForPosition(point)
+                activeRange = anchor..anchor
+                onRangeChange(activeRange)
+                onTick()
+            },
+            onDragEnd = {
+                val finalRange = activeRange
+                activeRange = null
+                if (finalRange != null) {
+                    onCommitPhrase(finalRange)
+                } else {
+                    onRangeChange(null)
+                }
+            },
+            onDragCancel = {
+                activeRange = null
+                onRangeChange(null)
+            },
+            onDrag = { change, _ ->
+                change.consume()
+                val result = layoutProvider() ?: return@detectDragGesturesAfterLongPress
+                val current = result.getOffsetForPosition(change.position)
+                activeRange = minOf(anchor, current)..maxOf(anchor, current)
+                onRangeChange(activeRange)
+            },
+        )
+    }
+
+private fun buildHighlightedChapterText(
+    chapter: Chapter,
+    activeSelection: TextSelection?,
+    dragRange: IntRange?,
+    highlightColor: Color,
+) = buildAnnotatedString {
+    append(chapter.body)
+    val range =
+        when {
+            dragRange != null -> dragRange.first to (dragRange.last + 1)
+            activeSelection != null && activeSelection.chapterIndex == chapter.index ->
+                activeSelection.startOffset.value to activeSelection.endOffset.value
+            else -> null
+        }
+    if (range != null) {
+        val start = range.first.coerceIn(0, chapter.body.length)
+        val end = range.second.coerceIn(start, chapter.body.length)
+        if (end > start) {
+            addStyle(SpanStyle(background = highlightColor), start, end)
+        }
+    }
+}
+
 @Composable
-private fun ReaderBottomBar(
+private fun BoxScope.ReaderTopChrome(
+    visible: Boolean,
+    bookTitle: String,
+    onBack: () -> Unit,
+    onOpenChapters: () -> Unit,
+    onOpenTypography: () -> Unit,
+) {
+    val colors = AnastasiaTheme.colors
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = Modifier.align(Alignment.TopCenter),
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(86.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            0f to colors.canvas,
+                            0.69f to colors.canvas,
+                            0.99f to Color.Transparent,
+                        ),
+                    )
+                    .padding(start = 18.dp, end = 18.dp, bottom = 15.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AnastasiaCircleAction(
+                iconRes = AnastasiaIcons.ChevronLeft,
+                contentDesc = "Back to library",
+                onClick = onBack,
+            )
+            ReaderTitleChip(
+                bookTitle = bookTitle,
+                onClick = onOpenChapters,
+                modifier = Modifier.weight(1f),
+            )
+            ReaderTypographyButton(onClick = onOpenTypography)
+        }
+    }
+}
+
+@Composable
+private fun ReaderTitleChip(
+    bookTitle: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = AnastasiaTheme.colors
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Row(
+            modifier =
+                Modifier
+                    .anastasiaPress(contentDesc = "Table of contents", onClick = onClick)
+                    .padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AnastasiaLabel(
+                text = bookTitle,
+                sizeSp = 14,
+                color = colors.ink,
+                weight = FontWeight.Medium,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            AnastasiaIcon(iconRes = AnastasiaIcons.ChevronDown, sizeDp = 15, tint = colors.muted)
+        }
+    }
+}
+
+@Composable
+private fun ReaderTypographyButton(onClick: () -> Unit) {
+    AnastasiaFrost(
+        modifier =
+            Modifier
+                .size(44.dp)
+                .anastasiaPress(contentDesc = "Reading preferences", onClick = onClick),
+    ) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            AnastasiaTitle(text = "Aa", sizeSp = 21, modifier = Modifier.offset(y = 2.dp))
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.ReaderBottomProgressBar(
+    visible: Boolean,
     chapterIndex: Int,
     totalChapters: Int,
-    granularity: SelectionGranularity,
-    actions: ReaderActions,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onOpenChapters: () -> Unit,
 ) {
-    AnastasiaGlassBar(modifier = Modifier.fillMaxWidth()) {
+    val colors = AnastasiaTheme.colors
+    val percent = (((chapterIndex + 1) * 100f) / totalChapters.coerceAtLeast(1)).toInt().coerceIn(0, 100)
+    AnimatedVisibility(
+        visible = visible,
+        modifier = Modifier.align(Alignment.BottomCenter),
+        enter = fadeIn(),
+        exit = fadeOut(),
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, colors.canvas, colors.canvas)))
+                    .padding(start = 22.dp, top = 38.dp, end = 22.dp, bottom = 15.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ChapterStepButton(
+                iconRes = AnastasiaIcons.ChevronLeft,
+                contentDesc = "Previous chapter",
+                enabled = chapterIndex > 0,
+                onClick = onPrevious,
+            )
+            ReaderProgressTrack(
+                chapterNumber = chapterIndex + 1,
+                totalChapters = totalChapters,
+                percent = percent,
+                onClick = onOpenChapters,
+                modifier = Modifier.weight(1f),
+            )
+            ChapterStepButton(
+                iconRes = AnastasiaIcons.ChevronRight,
+                contentDesc = "Next chapter",
+                enabled = chapterIndex + 1 < totalChapters,
+                onClick = onNext,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChapterStepButton(
+    iconRes: Int,
+    contentDesc: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = AnastasiaTheme.colors
+    Box(
+        modifier =
+            Modifier
+                .size(42.dp)
+                .anastasiaPress(contentDesc = contentDesc, enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        AnastasiaIcon(
+            iconRes = iconRes,
+            sizeDp = 20,
+            tint = if (enabled) colors.ink else colors.muted,
+        )
+    }
+}
+
+@Composable
+private fun ReaderProgressTrack(
+    chapterNumber: Int,
+    totalChapters: Int,
+    percent: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = AnastasiaTheme.colors
+    Column(
+        modifier =
+            modifier
+                .anastasiaPress(contentDesc = "Choose chapter", onClick = onClick)
+                .padding(horizontal = 10.dp),
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AnastasiaGhostButton(
-                text = "Prev",
-                onClick = actions.onPreviousChapter,
-                enabled = chapterIndex > 0,
+            AnastasiaLabel(
+                text = "Chapter $chapterNumber of $totalChapters",
+                sizeSp = 12,
+                color = colors.muted,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(AnastasiaSpacing.Small)) {
-                AnastasiaPillBadge(
-                    text = "Word",
-                    active = granularity == SelectionGranularity.WORD,
-                    modifier = Modifier.clickable { actions.onSelectGranularity(SelectionGranularity.WORD) },
-                )
-                AnastasiaPillBadge(
-                    text = "Sentence",
-                    active = granularity == SelectionGranularity.SENTENCE,
-                    modifier = Modifier.clickable { actions.onSelectGranularity(SelectionGranularity.SENTENCE) },
-                )
-            }
-            AnastasiaGhostButton(
-                text = "Next",
-                onClick = actions.onNextChapter,
-                enabled = chapterIndex + 1 < totalChapters,
+            AnastasiaLabel(text = "$percent%", sizeSp = 12, color = colors.ink, weight = FontWeight.Medium)
+        }
+        Spacer(modifier = Modifier.height(9.dp))
+        Box(modifier = Modifier.fillMaxWidth().height(3.dp).background(colors.line, CircleShape)) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(percent / 100f)
+                        .background(colors.ink, CircleShape),
             )
         }
-    }
-}
-
-@Composable
-private fun QuickLookupOverlay(
-    state: ReaderUiState,
-    actions: ReaderActions,
-    modifier: Modifier,
-) {
-    val colors = AnastasiaTheme.colors
-    AnastasiaGlassSheet(modifier = modifier.fillMaxWidth()) {
-        when (val lookup = state.lookupState) {
-            LookupSheetState.Hidden -> Unit
-            is LookupSheetState.Loading -> {
-                Text(text = "\"${lookup.selectedText}\"", style = MaterialTheme.typography.titleMedium)
-                Spacer(modifier = Modifier.height(AnastasiaSpacing.Small))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(AnastasiaSpacing.Small),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CircularProgressIndicator()
-                    Text(text = "Explaining without spoilers...", color = colors.textMuted)
-                }
-            }
-            is LookupSheetState.OfflineUnavailable -> {
-                LookupSheetHeader(title = lookup.selectedText, badge = "Offline", onDismiss = actions.onDismissLookup)
-                Spacer(modifier = Modifier.height(AnastasiaSpacing.Small))
-                Text(text = lookup.message, color = colors.textMuted, style = MaterialTheme.typography.bodyMedium)
-            }
-            is LookupSheetState.Ready ->
-                ReadyLookupContent(
-                    entry = lookup.entry,
-                    fromOfflineCache = lookup.fromOfflineCache,
-                    state = state,
-                    actions = actions,
-                )
-        }
-    }
-}
-
-@Composable
-private fun ReadyLookupContent(
-    entry: LookupEntry,
-    fromOfflineCache: Boolean,
-    state: ReaderUiState,
-    actions: ReaderActions,
-) {
-    val colors = AnastasiaTheme.colors
-    val badge = if (fromOfflineCache) "Offline Saved" else "Gemini"
-    LookupSheetHeader(title = entry.selection.selectedText, badge = badge, onDismiss = actions.onDismissLookup)
-    Spacer(modifier = Modifier.height(AnastasiaSpacing.Small))
-    Text(
-        text = entry.explanation.plainMeaning,
-        style = MaterialTheme.typography.bodyMedium,
-        color = colors.textPrimary,
-    )
-    val note = entry.explanation.literaryOrHistoricalNote
-    if (note != null) {
-        Spacer(modifier = Modifier.height(AnastasiaSpacing.Small))
-        Text(text = note, style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
-    }
-    FollowUpSection(entry = entry, state = state, actions = actions)
-}
-
-@Composable
-private fun LookupSheetHeader(
-    title: String,
-    badge: String,
-    onDismiss: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f).padding(end = AnastasiaSpacing.Small)) {
-            AnastasiaPillBadge(text = badge)
-            Spacer(modifier = Modifier.height(AnastasiaSpacing.ExtraSmall))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = AnastasiaTheme.colors.textPrimary,
-            )
-        }
-        AnastasiaGhostButton(text = "Close", onClick = onDismiss)
-    }
-}
-
-@Composable
-private fun FollowUpSection(
-    entry: LookupEntry,
-    state: ReaderUiState,
-    actions: ReaderActions,
-) {
-    val colors = AnastasiaTheme.colors
-    if (entry.followUpTurns.isNotEmpty()) {
-        Spacer(modifier = Modifier.height(AnastasiaSpacing.Medium))
-        Column(verticalArrangement = Arrangement.spacedBy(AnastasiaSpacing.ExtraSmall)) {
-            entry.followUpTurns.forEach { turn ->
-                val prefix = if (turn.role == TurnRole.READER) "You: " else "Guide: "
-                Text(
-                    text = prefix + turn.message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (turn.role == TurnRole.READER) colors.textPrimary else colors.textMuted,
-                )
-            }
-        }
-    }
-    if (state.followUpError != null) {
-        Spacer(modifier = Modifier.height(AnastasiaSpacing.ExtraSmall))
-        Text(text = state.followUpError, style = MaterialTheme.typography.bodySmall, color = colors.destructive)
-    }
-    Spacer(modifier = Modifier.height(AnastasiaSpacing.Medium))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(AnastasiaSpacing.Small),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AnastasiaTextField(
-            value = state.followUpDraft,
-            onValueChange = actions.onFollowUpDraftChange,
-            placeholder = "Ask follow-up...",
-            modifier = Modifier.weight(1f),
-        )
-        AnastasiaPrimaryButton(
-            text = if (state.isSubmittingFollowUp) "..." else "Ask",
-            onClick = actions.onSubmitFollowUp,
-            enabled = !state.isSubmittingFollowUp && state.followUpDraft.isNotBlank(),
-        )
     }
 }

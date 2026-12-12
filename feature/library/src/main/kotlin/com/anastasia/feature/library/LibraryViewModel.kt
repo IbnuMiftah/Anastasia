@@ -31,11 +31,24 @@ sealed interface CatalogLoadState {
     data class OfflineError(val message: String) : CatalogLoadState
 }
 
+enum class LibrarySheet {
+    Add,
+    Details,
+    Added,
+    About,
+}
+
 data class LibraryUiState(
     val offlineBooks: List<Book> = emptyList(),
     val searchQuery: String = "",
+    val libraryQuery: String = "",
+    val isLibrarySearchOpen: Boolean = false,
+    val isGridView: Boolean = true,
     val catalogState: CatalogLoadState = CatalogLoadState.Idle,
     val downloadingRemoteId: String? = null,
+    val activeSheet: LibrarySheet? = null,
+    val selectedCatalogBook: CatalogBook? = null,
+    val recentlyAddedBook: Book? = null,
     val errorMessage: String? = null,
 )
 
@@ -60,6 +73,45 @@ class LibraryViewModel(
         _uiState.update { it.copy(searchQuery = query) }
     }
 
+    fun onLibraryQueryChange(query: String) {
+        _uiState.update { it.copy(libraryQuery = query) }
+    }
+
+    fun toggleLibrarySearch() {
+        _uiState.update {
+            it.copy(
+                isLibrarySearchOpen = !it.isLibrarySearchOpen,
+                libraryQuery = "",
+            )
+        }
+    }
+
+    fun toggleGridView() {
+        _uiState.update { it.copy(isGridView = !it.isGridView) }
+    }
+
+    fun openAddSheet() {
+        _uiState.update { it.copy(activeSheet = LibrarySheet.Add, errorMessage = null) }
+    }
+
+    fun openAboutSheet() {
+        _uiState.update { it.copy(activeSheet = LibrarySheet.About) }
+    }
+
+    fun openBookDetails(book: CatalogBook) {
+        _uiState.update {
+            it.copy(
+                selectedCatalogBook = book,
+                activeSheet = LibrarySheet.Details,
+                errorMessage = null,
+            )
+        }
+    }
+
+    fun dismissSheet() {
+        _uiState.update { it.copy(activeSheet = null) }
+    }
+
     fun searchCatalog(query: String = _uiState.value.searchQuery) {
         _uiState.update { it.copy(searchQuery = query, catalogState = CatalogLoadState.Loading) }
         viewModelScope.launch {
@@ -82,13 +134,26 @@ class LibraryViewModel(
                 runCatching {
                     val book = withContext(ioDispatcher) { catalogService.download(catalogBook) }
                     bookRepository.saveBook(book)
+                    book
                 }
-            result.onFailure { error ->
-                _uiState.update {
-                    it.copy(errorMessage = error.message ?: "Failed to download ${catalogBook.title}.")
+            result
+                .onSuccess { savedBook ->
+                    _uiState.update {
+                        it.copy(
+                            downloadingRemoteId = null,
+                            recentlyAddedBook = savedBook,
+                            activeSheet = LibrarySheet.Added,
+                        )
+                    }
                 }
-            }
-            _uiState.update { it.copy(downloadingRemoteId = null) }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(
+                            downloadingRemoteId = null,
+                            errorMessage = error.message ?: "Failed to download ${catalogBook.title}.",
+                        )
+                    }
+                }
         }
     }
 
@@ -117,12 +182,23 @@ class LibraryViewModel(
                             }
                         }
                     bookRepository.saveBook(book)
+                    book
                 }
-            result.onFailure { error ->
-                _uiState.update {
-                    it.copy(errorMessage = error.message ?: "Could not import $fileName.")
+            result
+                .onSuccess { savedBook ->
+                    _uiState.update {
+                        it.copy(
+                            recentlyAddedBook = savedBook,
+                            activeSheet = LibrarySheet.Added,
+                            errorMessage = null,
+                        )
+                    }
                 }
-            }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(errorMessage = error.message ?: "Could not import $fileName.")
+                    }
+                }
         }
     }
 
