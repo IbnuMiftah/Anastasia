@@ -39,6 +39,7 @@ import com.anastasia.core.ui.anastasiaPress
 
 private const val TOP_SCRIM_SOLID_STOP = 0.69f
 private const val TOP_SCRIM_CLEAR_STOP = 0.99f
+private const val BOTTOM_SCRIM_SOLID_STOP = 0.45f
 private const val PERCENT_SCALE = 100f
 private const val PERCENT_MAX = 100
 
@@ -170,8 +171,14 @@ internal fun BoxScope.ReaderBottomProgressBar(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, colors.canvas, colors.canvas)))
-                    .padding(start = 22.dp, top = 38.dp, end = 22.dp, bottom = 15.dp),
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            BOTTOM_SCRIM_SOLID_STOP to colors.canvas,
+                            1f to colors.canvas,
+                        ),
+                    )
+                    .padding(start = 22.dp, top = 56.dp, end = 22.dp, bottom = 15.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {

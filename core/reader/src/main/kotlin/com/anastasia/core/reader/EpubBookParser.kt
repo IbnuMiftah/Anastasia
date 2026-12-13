@@ -23,6 +23,7 @@ object EpubBookParser {
     private val tagRegex = Regex("""<[^>]+>""")
     private val headingRegex =
         Regex("""<h[1-3][^>]*>(.*?)</h[1-3]>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val whitespaceRegex = Regex("""\s+""")
 
     fun parse(
         bookId: BookId,
@@ -56,7 +57,13 @@ object EpubBookParser {
         if (trimmed.isEmpty()) {
             throw BookImportException("Imported text file '$fileName' is empty.")
         }
-        val title = fileName.substringBeforeLast('.').ifBlank { "Imported Book" }
+        val title =
+            fileName
+                .substringBeforeLast('.')
+                .replace('_', ' ')
+                .replace(whitespaceRegex, " ")
+                .trim()
+                .ifBlank { "Imported Book" }
         return Book(
             id = bookId,
             title = title,

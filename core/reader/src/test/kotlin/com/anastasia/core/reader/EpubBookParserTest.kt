@@ -42,6 +42,19 @@ class EpubBookParserTest {
     }
 
     @Test
+    fun `normalizes underscored plain text filenames into clean book titles`() {
+        val book =
+            EpubBookParser.parsePlainText(
+                bookId = BookId("pride-and-prejudice"),
+                fileName = "Pride_and_Prejudice.txt",
+                rawText = "It is a truth universally acknowledged.",
+            )
+
+        book.title shouldBe "Pride and Prejudice"
+        book.chapters.first().title shouldBe "Pride and Prejudice"
+    }
+
+    @Test
     fun `rejects invalid EPUB without container xml`() {
         val badZip =
             ByteArrayOutputStream().apply {
