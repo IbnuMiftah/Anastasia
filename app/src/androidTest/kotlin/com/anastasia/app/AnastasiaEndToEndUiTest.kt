@@ -47,6 +47,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
+private const val LAUNCH_WAIT_TIMEOUT_MS = 5_000L
+private const val UI_WAIT_TIMEOUT_MS = 3_000L
+
 @RunWith(AndroidJUnit4::class)
 class AnastasiaEndToEndUiTest {
     @get:Rule
@@ -54,7 +57,7 @@ class AnastasiaEndToEndUiTest {
 
     @Test
     fun libraryScreenRendersSwitchesTabsAndTogglesTheme() {
-        composeRule.waitUntil(timeoutMillis = 5_000L) {
+        composeRule.waitUntil(timeoutMillis = LAUNCH_WAIT_TIMEOUT_MS) {
             runCatching { composeRule.onNodeWithText("My library").assertIsDisplayed() }.isSuccess
         }
         composeRule.onNodeWithText("Anastasia").assertIsDisplayed()
@@ -131,14 +134,22 @@ class ReaderAndHistoryFlowUiTest {
         composeRule.onNodeWithText("First Night").assertIsDisplayed()
         composeRule.onNodeWithText("It was a wonderful night in Petersburg.").performClick()
 
-        composeRule.onNodeWithText("Saint Petersburg, Russia.").assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MS) {
+            runCatching { composeRule.onNodeWithText("Saint Petersburg, Russia.").assertIsDisplayed() }.isSuccess
+        }
         composeRule.onNodeWithContentDescription("Ask a follow-up…").performTextInput("Why white nights?")
         composeRule.onNodeWithContentDescription("Send question").performClick()
-        composeRule.onNodeWithText("High northern latitude twilight.").assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MS) {
+            runCatching {
+                composeRule.onNodeWithText("High northern latitude twilight.").assertIsDisplayed()
+            }.isSuccess
+        }
 
         composeRule.runOnIdle { showHistory = true }
         composeRule.onNodeWithText("Saved lookups").assertIsDisplayed()
-        composeRule.onNodeWithText("Saint Petersburg, Russia.").assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MS) {
+            runCatching { composeRule.onNodeWithText("Saint Petersburg, Russia.").assertIsDisplayed() }.isSuccess
+        }
     }
 
     private companion object {
